@@ -17,8 +17,8 @@ from array import array
 from collections import deque
 from pathlib import Path
 
-from aiohttp import ClientSession, ClientTimeout, web
-from aiortc import MediaStreamTrack, RTCConfiguration, RTCIceServer, RTCPeerConnection, RTCSessionDescription
+from aiohttp import web
+from aiortc import MediaStreamTrack, RTCPeerConnection, RTCSessionDescription
 from aiortc.mediastreams import MediaStreamError
 from av import AudioFrame, AudioResampler
 from dotenv import load_dotenv
@@ -33,7 +33,6 @@ log = logging.getLogger("asha")
 
 MODEL = os.getenv("GEMINI_LIVE_MODEL") or "gemini-3.8-live"
 VOICE = os.getenv("GEMINI_VOICE") or "Leda"
-MAX_CALLS_PER_DAY = int(os.getenv("MAX_CALLS_PER_DAY") or 0)  # 0 = no limit; set it on a public link
 MAX_CALLS = int(os.getenv("MAX_CALLS") or 2)
 MAX_SECONDS = min(int(os.getenv("MAX_MINUTES") or 6), 14) * 60  # Gemini audio sessions end at 15 minutes
 MAX_TURNS = 30     # things the mother may say before the call is closed
@@ -1007,10 +1006,9 @@ def loudness(pcm):
 class Call:
     active = set()
 
-    def __init__(self, lang="hi", ice=()):
+    def __init__(self, lang="hi"):
         self.lang = lang
-        self.pc = RTCPeerConnection(RTCConfiguration(iceServers=[server_side(s) for s in ice])) if ice else RTCPeerConnection()
-        self.speaker, self.checkup = Speaker(), Checkup(lang)
+        self.pc, self.speaker, self.checkup = RTCPeerConnection(), Speaker(), Checkup(lang)
         self.channel = self.mic = self.session = self.task = None
         self.heard = self.saying = self.question = ""
         self.gate, self.voice_frames, self.voice_alone = MicGate(), 0, 0
@@ -1292,8 +1290,7 @@ class Call:
                 await asyncio.sleep(0.1)
             prompt_needed = not self.question.strip()
         for reply in notes:
-            quiet = reply is not notes[-1] or not prompt_needed
-            reply.scheduling = types.FunctionResponseScheduling("SILENT" if quiet else "WHEN_IDLE")
+            reply.scheduling = "SILENT" if reply is not notes[-1] or not prompt_needed else "WHEN_IDLE"
         if self.checkup.closing:
             self.done_at = self.done_at or time.monotonic()
         self.send(self.checkup.state())
@@ -1317,57 +1314,6 @@ async def index(_):
     return web.FileResponse(HERE / "index.html", headers={"Cache-Control": "no-store"})
 
 
-def server_side(server):
-    """aiortc uses a single TURN address, so give it the one set in TURN_SERVER_TRANSPORT."""
-    want = os.getenv("TURN_SERVER_TRANSPORT") or "tcp"
-    urls = [u for u in server["urls"] if u.startswith("turn:") and u.endswith(f"transport={want}")] or server["urls"]
-    return RTCIceServer(urls=urls[:1], username=server.get("username"), credential=server.get("credential"))
-
-
-async def relay_servers():
-    """Relay for hosting where the browser cannot reach this server directly. Short-lived Cloudflare
-    credentials, or any TURN server given by TURN_URL. None means no relay is configured."""
-    if os.getenv("TURN_URL"):
-        return [{"urls": os.environ["TURN_URL"].split(","), "username": os.getenv("TURN_USERNAME") or "",
-                 "credential": os.getenv("TURN_PASSWORD") or ""}]
-    key, token = os.getenv("CLOUDFLARE_TURN_KEY_ID"), os.getenv("CLOUDFLARE_TURN_API_TOKEN")
-    if not (key and token):
-        return None
-    async with ClientSession(timeout=ClientTimeout(total=8)) as http:
-        async with http.post(f"https://rtc.live.cloudflare.com/v1/turn/keys/{key}/credentials/generate-ice-servers",
-                             headers={"Authorization": f"Bearer {token}"}, json={"ttl": MAX_SECONDS + 300}) as reply:
-            reply.raise_for_status()
-            servers = (await reply.json())["iceServers"]
-    # port 53 is blocked by browsers and only slows the connection down
-    return [{**s, "urls": [u for u in s["urls"] if ":53?" not in u]} for s in servers if s.get("username")]
-
-
-calls_today = {"day": None, "count": 0}
-
-
-def over_daily_limit(count=False):
-    day = time.strftime("%Y-%m-%d")
-    if calls_today["day"] != day:
-        calls_today.update(day=day, count=0)
-    if MAX_CALLS_PER_DAY and calls_today["count"] >= MAX_CALLS_PER_DAY:
-        return True
-    calls_today["count"] += count
-    return False
-
-
-async def ice(_):
-    """Relay details for one call."""
-    if not api_key():
-        return web.json_response({"error": "nokey"}, status=503)
-    if len(Call.active) >= MAX_CALLS or over_daily_limit():
-        return web.json_response({"error": "busy"}, status=429)
-    try:
-        return web.json_response({"iceServers": await relay_servers()}, headers={"Cache-Control": "no-store"})
-    except Exception as error:
-        log.error("relay unavailable: %s", type(error).__name__)
-        return web.json_response({"error": "failed"}, status=503)
-
-
 async def config(_):
     return web.json_response({"key": bool(api_key()), "model": MODEL, "relay": os.getenv("USE_RELAY") == "1",
                               "items": Checkup().state()["items"]})
@@ -1376,20 +1322,14 @@ async def config(_):
 async def offer(request):
     if not api_key():
         return web.json_response({"error": "nokey"}, status=503)
-    if len(Call.active) >= MAX_CALLS or over_daily_limit():
+    if len(Call.active) >= MAX_CALLS:
         return web.json_response({"error": "busy"}, status=429)
     try:
         body = await request.json()
         remote = RTCSessionDescription(body["sdp"], body["type"])
     except (ValueError, KeyError, TypeError):
         return web.json_response({"error": "bad offer"}, status=400)
-    try:
-        servers = await relay_servers() or ()
-    except Exception as error:
-        log.error("relay unavailable: %s", type(error).__name__)
-        return web.json_response({"error": "failed"}, status=503)
-    over_daily_limit(count=True)
-    call = Call("en" if body.get("lang") == "en" else "hi", servers)
+    call = Call("en" if body.get("lang") == "en" else "hi")
     try:
         await call.pc.setRemoteDescription(remote)
         await call.pc.setLocalDescription(await call.pc.createAnswer())
@@ -1409,7 +1349,6 @@ def make_app():
     app = web.Application(client_max_size=256 * 1024)
     app.router.add_get("/", index)
     app.router.add_get("/config", config)
-    app.router.add_get("/ice", ice)
     app.router.add_post("/offer", offer)
     app.on_shutdown.append(shutdown)
     return app

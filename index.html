@@ -281,11 +281,8 @@ async function start() {
   $('call').disabled = true; document.body.classList.remove('alert'); phase('connecting'); say('connecting');
   try {
     mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    const ice = await fetch('/ice'), relay = await ice.json();
-    if (!ice.ok) throw Object.assign(new Error(relay.error), { code: relay.error });
-    pc = new RTCPeerConnection(relay.iceServers ? { iceTransportPolicy: 'relay', iceServers: relay.iceServers }
-      : cfg.relay ? { iceTransportPolicy: 'relay',                                   // the relay in docker-compose
-        iceServers: [{ urls: `turn:${location.hostname}:3478?transport=tcp`, username: 'demo', credential: 'demo' }] } : {});
+    pc = new RTCPeerConnection(cfg.relay ? { iceTransportPolicy: 'relay',
+      iceServers: [{ urls: `turn:${location.hostname}:3478?transport=tcp`, username: 'demo', credential: 'demo' }] } : {});
     pc.ontrack = e => { $('voice').srcObject = new MediaStream([e.track]); watchLevels($('voice').srcObject, 'agent'); };
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'connected') phase('live'); $('call').disabled = true; say('listening', 'interrupt');

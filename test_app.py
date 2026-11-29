@@ -563,26 +563,3 @@ def test_reported_call_with_nine_and_nao():
     for group, reply in (("fever", "Não."), ("head", "No."), ("pain", "nine"), ("baby", "No.")):
         c.hear(reply, c.text["questions"][group])
     assert c.profile["days"] == 30 and c.finish()["ok"] and c.result() == "GREEN" and "42" in c.next_visit()
-
-
-def test_daily_limit(monkeypatch):
-    import app
-    monkeypatch.setattr(app, "MAX_CALLS_PER_DAY", 2)
-    app.calls_today.update(day=None, count=0)
-    assert not app.over_daily_limit(count=True) and not app.over_daily_limit(count=True) and app.over_daily_limit()
-    app.calls_today["day"] = "2000-01-01"  # a new day starts again
-    assert not app.over_daily_limit()
-    monkeypatch.setattr(app, "MAX_CALLS_PER_DAY", 0)
-    app.calls_today["count"] = 999
-    assert not app.over_daily_limit()
-
-
-def test_relay_settings(monkeypatch):
-    import asyncio
-    import app
-    for name in ("TURN_URL", "CLOUDFLARE_TURN_KEY_ID", "CLOUDFLARE_TURN_API_TOKEN", "TURN_SERVER_TRANSPORT"):
-        monkeypatch.delenv(name, raising=False)
-    assert asyncio.run(app.relay_servers()) is None
-    monkeypatch.setenv("TURN_URL", "turn:a:3478?transport=udp,turn:a:3478?transport=tcp")
-    server = asyncio.run(app.relay_servers())[0]
-    assert len(server["urls"]) == 2 and app.server_side(server).urls == ["turn:a:3478?transport=tcp"]

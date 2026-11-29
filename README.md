@@ -12,10 +12,6 @@ docker compose up
 
 Open http://localhost:3000 in Chrome. The page starts without any key and shows "Key not set". To make calls, copy `.env.example` to `.env`, set `GEMINI_API_KEY`, and run it again.
 
-## Host it online
-
-`render.yaml` sets up a free Render web service. Render gives HTTPS, which the microphone needs. The audio goes through a relay: set `CLOUDFLARE_TURN_KEY_ID` and `CLOUDFLARE_TURN_API_TOKEN`, or `TURN_URL`, `TURN_USERNAME` and `TURN_PASSWORD` for any other TURN server. Set `MAX_CALLS_PER_DAY` and a spending cap on the Gemini key, since every call is billed. The count restarts when the server does.
-
 ## How it works
 
 ```
