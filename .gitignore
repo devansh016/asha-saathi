@@ -1,0 +1,7 @@
+.env
+__pycache__/
+.pytest_cache/
+.venv/
+.DS_Store
+evals/report_*.json
+*.bak

@@ -1,0 +1,9 @@
+FROM python:3.12-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY app.py index.html emergency.wav emergency_en.wav test_app.py ./
+COPY evals ./evals
+ENV HOST=0.0.0.0 PORT=3000
+EXPOSE 3000
+CMD ["python", "-u", "app.py"]

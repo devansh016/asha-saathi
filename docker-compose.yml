@@ -1,0 +1,19 @@
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      USE_RELAY: "1"
+    env_file:
+      - path: .env
+        required: false
+
+  # Carries the browser's WebRTC audio into Docker over TCP.
+  # demo/demo is a local-only login, not a secret.
+  turn:
+    image: coturn/coturn:4.19.2-alpine
+    command: ["-n", "--listening-port=3478", "--lt-cred-mech", "--user=demo:demo", "--realm=asha",
+              "--no-tls", "--fingerprint", "--min-port=49160", "--max-port=49200", "--log-file=stdout"]
+    ports:
+      - "127.0.0.1:3478:3478/tcp"

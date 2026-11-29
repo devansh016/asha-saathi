@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASHA Saathi</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light dark;
+    --bg:#f6f7f9; --ink:#1b2430; --soft:#626d7c; --line:#e1e5ea; --card:#fff; --voice:#0f6b63; --voice-2:#3fa796; --on-voice:#fff; --tint:#e6f1ef;
+    --RED:#b4232a; --ORANGE:#c2570c; --YELLOW:#8f6a00; --GREEN:#23744a; --INCOMPLETE:#626d7c }
+  @media (prefers-color-scheme: dark) { :root {
+    --bg:#11161b; --ink:#e9edf1; --soft:#98a4b1; --line:#28313a; --card:#182027; --voice:#3fa796; --voice-2:#1f7c72; --on-voice:#06201c; --tint:#17302d;
+    --RED:#ff7f7f; --ORANGE:#f5a05a; --YELLOW:#e3c04f; --GREEN:#6fce9a; --INCOMPLETE:#98a4b1 } }
+  * { box-sizing:border-box }
+  body { margin:0; min-height:100vh; min-height:100dvh; background:var(--bg); color:var(--ink);
+    font:17px/1.6 "Mukta","Noto Sans Devanagari","Kohinoor Devanagari",system-ui,sans-serif; -webkit-font-smoothing:antialiased }
+  h1,h2,h3,p,ul { margin:0; padding:0 } ul { list-style:none }
+  button { font:inherit; color:inherit; cursor:pointer; border:0; background:none }
+  :focus-visible { outline:3px solid var(--voice-2); outline-offset:4px }
+  [hidden] { display:none !important }
+
+  main { max-width:960px; margin:0 auto; min-height:100vh; min-height:100dvh; padding:20px 20px 28px; display:flex; flex-direction:column }
+  .top { display:flex; justify-content:space-between; align-items:center }
+  h1 { font-size:19px; font-weight:700; letter-spacing:-.01em }
+  .lang { display:flex; gap:4px }
+  .lang button { min-height:44px; padding:0 10px; color:var(--soft); font-size:15px; border-bottom:2px solid transparent }
+  .lang button[aria-pressed=true] { color:var(--ink); font-weight:600; border-color:var(--voice) }
+
+  .body { flex:1; display:grid; gap:28px; align-content:center; padding:20px 0 }
+  .stage { display:grid; justify-items:center; text-align:center; gap:6px; align-content:center }
+  .tagline { font-size:clamp(24px,6vw,32px); line-height:1.3; font-weight:600; letter-spacing:-.015em; max-width:17em; text-wrap:balance; margin-bottom:22px }
+
+  /* the voice: grows with whoever is speaking */
+  .orb { position:relative; width:148px; height:148px; border-radius:50%; display:grid; place-items:center; margin:20px 0 24px; color:var(--on-voice) }
+  .orb::before, .orb::after { content:""; position:absolute; inset:0; border-radius:50%; transition:transform .12s ease-out, opacity .3s }
+  .orb::before { background:radial-gradient(circle at 32% 26%, var(--voice-2), var(--voice) 68%); transform:scale(calc(1 + var(--level,0) * .10)) }
+  .orb::after { background:var(--voice); opacity:.14; z-index:-1; transform:scale(calc(1.12 + var(--level,0) * .42)) }
+  .orb svg { position:relative; width:44px; height:44px }
+  .orb:disabled { cursor:default }
+  .orb:not(:disabled):hover::after { transform:scale(1.2) }
+  [data-phase=idle] .orb::after { animation:breathe 4.5s ease-in-out infinite }
+  [data-phase=connecting] .orb::after { animation:breathe 1.2s ease-in-out infinite }
+  [data-phase=done] .orb { width:84px; height:84px; margin:10px 0 12px } [data-phase=done] .orb svg { width:28px; height:28px }
+  [data-phase=live] .orb { width:112px; height:112px; margin:16px 0 18px } [data-phase=live] .orb svg { opacity:.0 }
+  [data-phase=live] .orb[data-who=mother] { --voice:#8a5a12; --voice-2:#d9a441 }
+  .nokey .orb { filter:grayscale(1); opacity:.5 }
+  @keyframes breathe { 50% { transform:scale(1.26); opacity:.07 } }
+
+  #status { font-weight:600; font-size:18px } #hint { color:var(--soft); font-size:15px; max-width:28em } #hint:empty { display:none }
+  .end { margin-top:14px; min-height:48px; padding:0 26px; border-radius:24px; border:1.5px solid var(--line); background:var(--card); font-weight:600 }
+  .end:hover { border-color:var(--RED); color:var(--RED) }
+
+  .panel { display:grid; gap:24px; align-content:start; min-width:0 }
+  #captions { max-height:min(42vh,360px); overflow-y:auto; display:grid; gap:14px; overscroll-behavior:contain; scrollbar-width:thin; padding-right:4px }
+  .say { max-width:88%; overflow-wrap:anywhere } .agent { font-size:18px } .say.agent:not(:last-child) { color:var(--soft) }
+  .mother { justify-self:end; background:var(--tint); padding:8px 14px; border-radius:16px 16px 4px 16px }
+
+  .list h2 { font-size:15px; font-weight:600; color:var(--soft); margin-bottom:4px }
+  #items li { display:grid; grid-template-columns:10px 1fr auto; gap:12px; align-items:center; padding:7px 0; font-size:16px; line-height:1.4 }
+  #items li + li { border-top:1px solid var(--line) }
+  #items i { width:8px; height:8px; border-radius:50%; border:1.5px solid var(--soft); opacity:.5 }
+  #items b { font-weight:600; text-align:right; max-width:11em; overflow-wrap:anywhere }
+  #items .todo b { color:var(--soft); font-weight:400 }
+  #items .ok i, #items .text i { background:var(--GREEN); border-color:var(--GREEN); opacity:1 } #items .ok b { color:var(--GREEN) }
+  #items .unclear i { border-color:var(--YELLOW); opacity:1 } #items .unclear b { color:var(--YELLOW) }
+  #items .attention i { background:var(--ORANGE); border-color:var(--ORANGE); opacity:1 } #items .attention b { color:var(--ORANGE) }
+  #items .danger i { background:var(--RED); border-color:var(--RED); opacity:1 } #items .danger b { color:var(--RED) }
+
+  #result { --c:var(--INCOMPLETE); border-top:4px solid var(--c); padding-top:14px }
+  #result h2 { color:var(--c); font-size:24px; line-height:1.3; letter-spacing:-.01em; text-wrap:balance }
+  #result.GREEN { --c:var(--GREEN) } #result.ORANGE { --c:var(--ORANGE) } #result.YELLOW { --c:var(--YELLOW) }
+  #red { background:#a51d24; color:#fff; border-radius:20px; padding:24px 22px }
+  #red h2 { font-size:28px; line-height:1.2 } #red p { margin-top:8px } #redReason { opacity:.85; font-size:15px }
+  #red a { display:block; margin-top:18px; padding:15px; border-radius:14px; background:#fff; color:#a51d24; font-size:24px; font-weight:700; text-align:center; text-decoration:none }
+  #red a:focus-visible { outline-color:#fff }
+  .plain { justify-self:start; min-height:44px; color:var(--voice); font-weight:600; text-decoration:underline; text-underline-offset:4px }
+  footer { color:var(--soft); font-size:14px; text-align:center; text-wrap:balance }
+
+  [data-phase=idle] .panel, [data-phase=connecting] .panel { display:none }
+  [data-phase=live] .tagline, [data-phase=done] .tagline { display:none }
+  [data-phase=done] .body { align-content:start }
+  [data-phase=done] .panel, .alert .panel { order:-1 } [data-phase=done] #talk { order:1 } [data-phase=done] #download { order:2 }
+  @media (min-width:820px) {
+    main { padding:28px 40px }
+    [data-phase=live] .body, [data-phase=done] .body { grid-template-columns:minmax(0,5fr) minmax(0,6fr); gap:64px; align-items:center }
+    [data-phase=done] .panel, .alert .panel { order:0 } [data-phase=done] .body { align-items:start; padding-top:48px }
+    .orb { width:176px; height:176px } [data-phase=live] .orb { width:168px; height:168px }
+  }
+  @media (prefers-reduced-motion: reduce) { .orb::before, .orb::after { animation:none !important; transition:none } }
+</style>
+</head>
+<body data-phase="idle">
+<main>
+  <header class="top">
+    <h1>ASHA Saathi</h1>
+    <div class="lang" role="group" aria-label="Language / भाषा">
+      <button type="button" data-lang="hi" lang="hi">हिंदी</button><button type="button" data-lang="en" lang="en">English</button>
+    </div>
+  </header>
+
+  <div class="body">
+    <section class="stage">
+      <p class="tagline" data-t="tagline"></p>
+      <button id="call" class="orb" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
+      </button>
+      <p id="status" role="status"></p>
+      <p id="hint"></p>
+      <button id="end" class="end" data-t="end" hidden></button>
+    </section>
+
+    <div class="panel">
+      <section id="red" role="alert" hidden>
+        <h2 data-t="redTitle"></h2><p id="redLine"></p><p id="redReason"></p>
+        <a href="tel:108" data-t="call108"></a>
+      </section>
+      <section id="result" hidden><h2 id="resultTitle"></h2><p id="resultText"></p></section>
+      <section id="talk" hidden><div id="captions" tabindex="0"></div></section>
+      <section class="list"><h2 data-t="sofar"></h2><ul id="items"></ul></section>
+      <button id="download" class="plain" data-t="download" hidden></button>
+    </div>
+  </div>
+  <footer data-t="labels"></footer>
+  <audio id="voice" autoplay></audio>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let cfg, pc, mic, state, red, ended = true, transcript = [], live = {}, latencies = [];
+let callLang = 'hi', statusKey = 'loading', hintKey = '', started = false;
+
+const T = {
+  hi: { tagline: 'डिलीवरी के बाद माँ और बच्चे का हाल, बातचीत से।',
+    labels: 'AI आवाज़। डेमो है, असली जानकारी न दें। जाँच की सलाह देता है, बीमारी नहीं बताता।',
+    loading: 'तैयार हो रहा है…', ready: 'बात शुरू करने के लिए दबाएँ', connecting: 'जुड़ रहा है…', listening: 'दीक्षा सुन रही है', speaking: 'दीक्षा बोल रही है',
+    over: 'दोबारा बात करने के लिए दबाएँ', interrupt: 'बीच में भी टोक सकती हैं', start: 'बात शुरू करें', again: 'नई बात शुरू करें', end: 'कॉल खत्म करें', sofar: 'अब तक', download: 'रिपोर्ट डाउनलोड करें',
+    redTitle: 'तुरंत मदद लें', call108: '108 पर कॉल करें', reason: 'कारण: ',
+    redLine: 'आपने जो बताया वह खतरे का संकेत हो सकता है। अभी 108 पर कॉल करें। पास में कोई हो तो उन्हें बुला लें, और मदद आने तक अकेली न रहें।',
+    nokey: 'Key not set', nokeyHint: '.env में GEMINI_API_KEY डालकर दोबारा चालू करें।', mic: 'माइक की अनुमति दें, फिर दोबारा कोशिश करें।',
+    nomic: 'माइक नहीं मिला।', failed: 'कनेक्शन नहीं हुआ। दोबारा कोशिश करें।', busy: 'सभी लाइनें व्यस्त हैं। थोड़ी देर में फिर कोशिश करें।',
+    lost: 'आवाज़ सेवा से संपर्क टूट गया। दोबारा कॉल करें।', notAsked: 'नहीं पूछा',
+    ok: 'ठीक', unclear: 'साफ़ नहीं', attention: 'ध्यान दें', danger: 'खतरा',
+    GREEN: ['हरा: अभी कोई खतरे का संकेत नहीं मिला', 'आयरन की गोली लेती रहें और आराम करें।'],
+    ORANGE: ['नारंगी: आज ही आशा दीदी से बात करें', 'आपने जो तकलीफ़ बताई, उसे हल्के में न लें।'],
+    YELLOW: ['पीला: ध्यान देना है', 'तीन दिन के अंदर आशा दीदी से मिलें।'],
+    INCOMPLETE: ['जाँच अधूरी है', 'सभी सवालों के जवाब नहीं मिले। इसे "सब ठीक" न मानें।'],
+    nextDay: d => `अगली मुलाकात डिलीवरी के ${d}वें दिन।`, nextDone: '42 दिन की मुलाकातें पूरी हो चुकी हैं।', nextAsk: 'अगली मुलाकात कब है, आशा दीदी से पूछ लें।',
+    items: {} },
+  en: { tagline: 'A spoken check-up for mother and baby after delivery.',
+    labels: 'AI voice. Demo only, do not use real details. Screens, does not diagnose.',
+    loading: 'Getting ready…', ready: 'Tap to start talking', connecting: 'Connecting…', listening: 'Diksha is listening', speaking: 'Diksha is speaking',
+    over: 'Tap to talk again', interrupt: 'You can interrupt any time', start: 'Start talking', again: 'Start a new call', end: 'End call', sofar: 'So far', download: 'Download report',
+    redTitle: 'Get help now', call108: 'Call 108', reason: 'Reason: ',
+    redLine: 'What you described may be a danger sign. Call 108 now. If anyone is nearby, call them over, and do not stay alone until help comes.',
+    nokey: 'Key not set', nokeyHint: 'Add GEMINI_API_KEY to .env and restart to make calls.', mic: 'Allow the microphone, then try again.',
+    nomic: 'No microphone found.', failed: 'Could not connect. Please try again.', busy: 'All lines are busy. Please try again shortly.',
+    lost: 'Lost the voice service. Please call again.', notAsked: 'Not asked',
+    ok: 'Fine', unclear: 'Unclear', attention: 'Needs attention', danger: 'Danger',
+    GREEN: ['Green: no danger sign found for now', 'Keep taking iron tablets and rest.'],
+    ORANGE: ['Orange: talk to your ASHA today', 'Do not ignore the problem you described.'],
+    YELLOW: ['Yellow: needs attention', 'Meet your ASHA within three days.'],
+    INCOMPLETE: ['Check-up not complete', 'Not all questions were answered. Do not treat this as "all fine".'],
+    nextDay: d => `Next visit: day ${d} after delivery.`, nextDone: 'The 42-day visits are complete.', nextAsk: 'Ask your ASHA when the next visit is.',
+    items: { name: 'Name', days: 'Days since delivery', fever: 'Fever', bleeding: 'Heavy bleeding', head_swelling: 'Headache, blurred vision, swelling',
+      breast_urine: 'Burning urine, breast pain', stitches: 'Stitches', baby_feeding: 'Baby feeding', baby_breathing: 'Baby breathing, sleepiness',
+      baby_colour: 'Baby yellow, too hot or cold', faint: 'Fainting or fits', heavy_bleeding: 'Very heavy bleeding',
+      self_harm: 'Talk of harming herself or the baby', said: 'Reported a problem: tell the ASHA', other: 'Other problem', iron_calcium: 'Not taking iron or calcium daily',
+      breast_milk: 'Not only breast milk', group_fever: 'Fever and bleeding: unclear', group_head: 'Headache and swelling: unclear',
+      group_pain: 'Urine, breast and stitches: unclear', group_baby: 'Baby: unclear' } } };
+
+let lang = 'hi';
+try { if (localStorage.lang === 'en') lang = 'en'; } catch {}
+const t = key => T[lang][key];
+const label = i => t('items')[i.id] || i.hi;
+const value = i => i.code === 'text' ? i.value : t(i.code);
+const say = (status, hint = '') => { statusKey = status; hintKey = hint; paint(); };
+const phase = name => { document.body.dataset.phase = name; };
+
+// Everything on screen is drawn from state, so switching language mid-call loses nothing.
+function paint() {
+  document.documentElement.lang = lang;
+  for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
+  for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', b.dataset.lang === lang);
+  $('status').textContent = t(statusKey); $('hint').textContent = hintKey ? t(hintKey) : '';
+  $('call').setAttribute('aria-label', t(started ? 'again' : 'start'));
+  $('captions').setAttribute('aria-label', t('sofar'));
+  const items = state?.items || cfg?.items || [];
+  drawItems(items);
+  if (red) {
+    $('redLine').textContent = t('redLine');
+    $('redReason').textContent = t('reason') + (t('items')[red.reason_id] || red.reason);
+  }
+  if (state && ended && state.result !== 'RED') {
+    const [title, text] = t(state.result), n = state.next_day;
+    const next = !n ? '' : n === 'done' ? t('nextDone') : n === 'ask' ? t('nextAsk') : t('nextDay')(n);
+    $('result').className = state.result; $('resultTitle').textContent = title;
+    $('resultText').textContent = `${text} ${next}`;
+  }
+}
+
+function drawItems(items) {
+  $('items').replaceChildren(...items.map(i => {
+    const li = document.createElement('li'), dot = document.createElement('i'), a = document.createElement('span'), b = document.createElement('b');
+    const v = value(i);
+    a.textContent = label(i); b.textContent = v || (ended && state ? t('notAsked') : '');
+    li.className = v ? i.code : 'todo';
+    li.append(dot, a, b); return li;
+  }));
+}
+
+function caption(m) {
+  $('talk').hidden = false;
+  let el = live[m.who];
+  if (!el) { el = live[m.who] = document.createElement('div'); el.className = 'say ' + m.who; $('captions').append(el); }
+  if (m.final && !m.text) { el.remove(); live[m.who] = null; return; }   // not really said
+  el.textContent = m.text;
+  $('captions').scrollTop = 1e9;
+  if (m.final) { transcript.push({ who: m.who, text: m.text, ...(m.transcribed_as && { transcribed_as: m.transcribed_as }) }); live[m.who] = null; }
+}
+
+function showRed(m) {
+  red = m; document.body.classList.add('alert'); paint();
+  $('red').hidden = false; $('red').scrollIntoView({ behavior: 'smooth' });
+}
+
+// The orb follows real sound: hers from the mic, Diksha's from the call.
+let audio, meters, frameId;
+function watchLevels(stream, who) {
+  audio ||= new AudioContext(); audio.resume();
+  const node = audio.createAnalyser(); node.fftSize = 512;
+  audio.createMediaStreamSource(stream).connect(node);
+  (meters ||= {})[who] = { node, data: new Float32Array(512), level: 0 };
+  if (!frameId) frameId = requestAnimationFrame(drawLevels);
+}
+function drawLevels() {
+  if (ended) { frameId = 0; $('call').style.removeProperty('--level'); return; }
+  for (const m of Object.values(meters)) {
+    m.node.getFloatTimeDomainData(m.data);
+    let peak = 0; for (const x of m.data) peak = Math.max(peak, Math.abs(x));
+    m.level = Math.max(Math.min(peak * 2.2, 1), m.level * .88);
+  }
+  const her = meters.mother?.level || 0, diksha = meters.agent?.level || 0;
+  const who = diksha > .06 ? 'agent' : her > .12 ? 'mother' : '';
+  $('call').style.setProperty('--level', (who === 'mother' ? her : diksha).toFixed(3));
+  $('call').dataset.who = who;
+  const key = who === 'agent' ? 'speaking' : 'listening';
+  if (document.body.dataset.phase === 'live' && (statusKey === 'listening' || statusKey === 'speaking') && statusKey !== key) {
+    statusKey = key; $('status').textContent = t(key);
+  }
+  frameId = requestAnimationFrame(drawLevels);
+}
+
+function onMessage(e) {
+  const m = JSON.parse(e.data);
+  if (m.type === 'caption') caption(m);
+  if (m.type === 'latency') latencies.push(m.ms);
+  if (m.type === 'state' || m.type === 'red') { state = { ...m, type: 'state' }; drawItems(m.items); }
+  if (m.type === 'red') showRed(m);
+  if (m.type === 'error') say(statusKey, m.code);
+  if (m.type === 'ended') hangUp();
+}
+
+function hangUp() {
+  if (ended) return;
+  ended = true;
+  for (const who in live) if (live[who]) { transcript.push({ who, text: live[who].textContent }); live[who] = null; }
+  pc?.close(); mic?.getTracks().forEach(t => t.stop());
+  $('call').disabled = false; $('end').hidden = true; meters = null;
+  if (hintKey === 'interrupt') hintKey = '';
+  phase(state && started && transcript.length ? 'done' : 'idle');
+  say(hintKey && document.body.dataset.phase === 'idle' ? 'ready' : 'over', hintKey);
+  if (!state || document.body.dataset.phase === 'idle') return;
+  $('result').hidden = state.result === 'RED';
+  $('download').hidden = false;
+}
+
+async function start() {
+  ended = false; started = true; callLang = lang; state = red = null; transcript = []; live = {}; latencies = [];
+  for (const id of ['red', 'result', 'talk', 'download']) $(id).hidden = true;
+  $('captions').replaceChildren();
+  $('call').disabled = true; document.body.classList.remove('alert'); phase('connecting'); say('connecting');
+  try {
+    mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    pc = new RTCPeerConnection(cfg.relay ? { iceTransportPolicy: 'relay',
+      iceServers: [{ urls: `turn:${location.hostname}:3478?transport=tcp`, username: 'demo', credential: 'demo' }] } : {});
+    pc.ontrack = e => { $('voice').srcObject = new MediaStream([e.track]); watchLevels($('voice').srcObject, 'agent'); };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'connected') phase('live'); $('call').disabled = true; say('listening', 'interrupt');
+      if (pc.connectionState === 'failed') { hintKey = 'failed'; hangUp(); }
+    };
+    pc.createDataChannel('events').onmessage = onMessage;
+    watchLevels(mic, 'mother');
+    mic.getTracks().forEach(t => pc.addTrack(t, mic));
+    await pc.setLocalDescription(await pc.createOffer());
+    await new Promise(done => {
+      const timer = setTimeout(done, 3000);
+      pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') { clearTimeout(timer); done(); } };
+    });
+    const res = await fetch('/offer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sdp: pc.localDescription.sdp, type: pc.localDescription.type, lang: callLang }) });
+    const answer = await res.json();
+    if (!res.ok) throw Object.assign(new Error(answer.error), { code: answer.error });
+    await pc.setRemoteDescription(answer);
+    $('end').hidden = false;
+  } catch (err) {
+    hintKey = err.name === 'NotAllowedError' ? 'mic' : err.name === 'NotFoundError' ? 'nomic' : T.en[err.code] ? err.code : 'failed';
+    hangUp();
+  }
+}
+
+for (const b of document.querySelectorAll('[data-lang]')) b.onclick = () => {
+  lang = b.dataset.lang; try { localStorage.lang = lang; } catch {} paint();
+};
+$('call').onclick = start;
+$('end').onclick = hangUp;
+addEventListener('pagehide', hangUp);
+$('download').onclick = () => {
+  const report = { made_at: new Date().toISOString(), result: state.result, reason: state.reason, next_visit: state.next_visit, stopped: state.stopped, page_language: lang, call_language: callLang,
+    profile: state.profile, items: state.items.map(i => ({ id: i.id, item: label(i), answer: value(i) || t('notAsked') })),
+    transcript, response_times_ms: latencies };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
+  a.download = `asha-saathi-${Date.now()}.json`; a.click(); URL.revokeObjectURL(a.href);
+};
+
+paint();
+(async () => {
+  cfg = await (await fetch('/config')).json();
+  $('call').disabled = !cfg.key; document.body.classList.toggle('nokey', !cfg.key);
+  cfg.key ? say('ready') : say('nokey', 'nokeyHint');
+})();
+</script>
+</body>
+</html>
