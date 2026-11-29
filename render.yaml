@@ -1,0 +1,22 @@
+# Render Blueprint: free hosting. Keys are typed into Render's dashboard, never stored here.
+services:
+  - type: web
+    name: asha-saathi
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /config
+    autoDeployTrigger: commit
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: CLOUDFLARE_TURN_KEY_ID
+        sync: false
+      - key: CLOUDFLARE_TURN_API_TOKEN
+        sync: false
+      - key: MAX_CALLS
+        value: "1"
+      - key: MAX_CALLS_PER_DAY
+        value: "40"
+      - key: MAX_MINUTES
+        value: "4"
